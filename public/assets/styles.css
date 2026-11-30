@@ -139,12 +139,35 @@ h1, h2, h3, p { margin: 0; }
 .btn:disabled:hover { background: var(--secondary); color: var(--muted); }
 .btn-row { display: flex; flex-wrap: wrap; gap: 12px; }
 
-/* cards */
+/* cards + 21st.dev border beam */
+@property --beam-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
 .card {
   position: relative;
   background: var(--card); border: 1px solid var(--hair); border-radius: var(--r-md);
   padding: 20px; box-shadow: inset 0 1px 0 rgba(255,255,255,0.06);
   transition: background-color 160ms var(--ease), transform 160ms var(--ease), border-color 160ms var(--ease);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .card::before {
+    content: ''; position: absolute; inset: -1px; border-radius: inherit; padding: 1.5px;
+    background: conic-gradient(from var(--beam-angle), transparent 0deg, transparent 245deg, #00E5FF 295deg, #A855F7 330deg, transparent 360deg);
+    -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    -webkit-mask-composite: xor;
+    mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+    mask-composite: exclude;
+    pointer-events: none; opacity: 0;
+    transition: opacity 280ms var(--ease);
+    animation: raxehub-border-beam 5.5s linear infinite;
+  }
+  .card:hover::before, .card:focus-within::before { opacity: 1; }
+  .card-featured::before { opacity: 0.72; }
+  @keyframes raxehub-border-beam {
+    to { --beam-angle: 360deg; }
+  }
 }
 @media (hover: hover) and (pointer: fine) {
   .card::after {
@@ -192,6 +215,65 @@ h1, h2, h3, p { margin: 0; }
   }
 }
 .chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* full-screen interactive particle logo intro + scroll-to-reveal curtain */
+.intro-stage {
+  position: relative; height: 185vh; width: 100%; z-index: 20;
+  background: radial-gradient(circle at 50% 45%, #0c1729 0%, #05080f 58%, #020306 100%);
+}
+.intro-sticky {
+  position: sticky; top: 0; height: 100svh; width: 100%; overflow: hidden;
+  display: grid; place-items: center;
+}
+.intro-canvas {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  display: block; cursor: pointer; touch-action: pan-y;
+}
+.intro-hud {
+  position: relative; z-index: 2; width: 100%; height: 100%;
+  padding: 28px 24px 36px; pointer-events: none;
+  display: flex; flex-direction: column; align-items: center; justify-content: space-between;
+}
+.intro-brand { letter-spacing: 0.24em; opacity: 0.72; }
+.intro-cue { display: grid; justify-items: center; gap: 10px; }
+.intro-scroll-text {
+  font: 400 0.6875rem/1 var(--mono); letter-spacing: 0.18em; color: var(--secondary);
+}
+.intro-scroll-line {
+  width: 1px; height: 42px; background: rgba(237, 237, 237, 0.16);
+  overflow: hidden; position: relative;
+}
+.intro-scroll-line i {
+  position: absolute; inset: 0; background: linear-gradient(to bottom, transparent, #00E5FF, #A855F7);
+  transform: translateY(-100%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .intro-scroll-line i { animation: raxehub-scroll-drop 1.8s var(--ease) infinite; }
+  @keyframes raxehub-scroll-drop {
+    0% { transform: translateY(-100%); }
+    50% { transform: translateY(0%); }
+    100% { transform: translateY(100%); }
+  }
+}
+.intro-skip {
+  pointer-events: auto; background: rgba(237, 237, 237, 0.06);
+  border: 1px solid rgba(237, 237, 237, 0.16); border-radius: 999px;
+  color: var(--secondary); font: 400 0.75rem/1 var(--mono);
+  padding: 7px 14px; cursor: pointer;
+  transition: color 180ms var(--ease), border-color 180ms var(--ease), background-color 180ms var(--ease);
+}
+.intro-skip:hover { color: var(--text); border-color: rgba(237, 237, 237, 0.45); background: rgba(237, 237, 237, 0.12); }
+
+body.has-intro .nav {
+  transition: transform 360ms var(--ease), opacity 320ms var(--ease), background-color 200ms var(--ease);
+}
+body.has-intro:not(.intro-done) .nav {
+  transform: translateY(-100%); opacity: 0; pointer-events: none;
+}
+body.has-intro .home-main {
+  transition: opacity 420ms var(--ease);
+}
+body.has-intro:not(.intro-done) .home-main { opacity: 0.15; }
 
 /* hero */
 .hero {
@@ -550,5 +632,7 @@ textarea { min-height: 96px; resize: vertical; }
   .mark-in { opacity: 0; transform: none; }
   .mark-in.is-in { opacity: 1; transform: none; }
   .mark-in svg > g { opacity: 1; transform: none; transition: none; }
-  .plate, .hero-ghost, .hero-glow, .hero-grid, .hero-sparks, .constellation-canvas, .nav-pill, .scroll-progress { display: none; }
+  .plate, .hero-ghost, .hero-glow, .hero-grid, .hero-sparks, .constellation-canvas, .nav-pill, .scroll-progress, .intro-stage { display: none; }
+  body.has-intro .nav { transform: none; opacity: 1; pointer-events: auto; }
+  body.has-intro .home-main { opacity: 1; }
 }

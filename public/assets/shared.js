@@ -593,6 +593,207 @@ function wireAmbientStage(stage, gsap, ScrollTrigger, lenis, sparkCount = 10) {
   }
 }
 
+function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
+  const stage = document.getElementById('logo-stage')
+  const canvas = document.getElementById('logo-particles')
+  const mainEl = document.getElementById('main')
+  if (!stage || !canvas) return
+  if (isReduced()) {
+    document.body.classList.add('intro-done')
+    return
+  }
+
+  const ctx = canvas.getContext('2d')
+  if (!ctx) {
+    document.body.classList.add('intro-done')
+    return
+  }
+
+  const dpr = Math.min(window.devicePixelRatio || 1, 2)
+  let width = 0
+  let height = 0
+  let particles = []
+  let scrollProgress = 0
+  let active = true
+  let rafId = 0
+  const pointer = { x: -9999, y: -9999, down: false }
+  const bursts = []
+  const hud = stage.querySelector('.intro-hud')
+
+  const skipBtn = document.getElementById('intro-skip')
+  skipBtn?.addEventListener('click', () => {
+    if (mainEl) {
+      if (lenis) lenis.scrollTo(mainEl, { duration: 1.0 })
+      else mainEl.scrollIntoView({ behavior: 'smooth' })
+    }
+  })
+
+  const buildParticlesFromImage = (img) => {
+    const sampleSize = finePointer() ? 220 : 170
+    const off = document.createElement('canvas')
+    off.width = sampleSize
+    off.height = sampleSize
+    const octx = off.getContext('2d', { willReadFrequently: true })
+    if (!octx) return
+    octx.drawImage(img, 0, 0, sampleSize, sampleSize)
+    const { data } = octx.getImageData(0, 0, sampleSize, sampleSize)
+    const step = finePointer() ? 4 : 5
+    const logoSize = Math.min(width * 0.72, height * 0.56, 400)
+    const ox = (width - logoSize) / 2
+    const oy = (height - logoSize) / 2 - 10
+    const next = []
+    for (let y = 0; y < sampleSize; y += step) {
+      for (let x = 0; x < sampleSize; x += step) {
+        const idx = (y * sampleSize + x) * 4
+        const r = data[idx]
+        const g = data[idx + 1]
+        const b = data[idx + 2]
+        const a = data[idx + 3]
+        // Filter out dark backdrop pixels so only the vibrant R mark + ring become particles
+        if (a < 120 || (r + g + b) < 125) continue
+        const tx = ox + (x / sampleSize) * logoSize
+        const ty = oy + (y / sampleSize) * logoSize
+        const angle = Math.atan2(ty - height / 2, tx - width / 2) + (Math.random() - 0.5) * 0.7
+        const dist = Math.max(width, height) * (0.48 + Math.random() * 0.55)
+        const sx = width / 2 + Math.cos(angle) * dist
+        const sy = height / 2 + Math.sin(angle) * dist
+        next.push({
+          tx, ty, sx, sy,
+          x: sx * 0.65 + tx * 0.35 + (Math.random() - 0.5) * 140,
+          y: sy * 0.65 + ty * 0.35 + (Math.random() - 0.5) * 140,
+          vx: 0, vy: 0,
+          size: (r > 220 && g > 220 && b > 220 ? 1.5 : 2.1) + Math.random() * 0.9,
+          color: `rgb(${r},${g},${b})`,
+          phase: Math.random() * Math.PI * 2,
+        })
+      }
+    }
+    particles = next
+  }
+
+  let loadedImg = null
+  const resize = () => {
+    const rect = canvas.getBoundingClientRect()
+    width = Math.max(1, rect.width)
+    height = Math.max(1, rect.height)
+    canvas.width = Math.round(width * dpr)
+    canvas.height = Math.round(height * dpr)
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+    if (loadedImg) buildParticlesFromImage(loadedImg)
+  }
+  resize()
+  window.addEventListener('resize', resize, { passive: true })
+
+  const img = new Image()
+  img.onload = () => {
+    loadedImg = img
+    buildParticlesFromImage(img)
+  }
+  img.src = '/assets/mark.svg'
+
+  const setPointer = (clientX, clientY) => {
+    const rect = canvas.getBoundingClientRect()
+    pointer.x = clientX - rect.left
+    pointer.y = clientY - rect.top
+  }
+  canvas.addEventListener('pointermove', (e) => setPointer(e.clientX, e.clientY))
+  canvas.addEventListener('pointerleave', () => { pointer.x = -9999; pointer.y = -9999 })
+  canvas.addEventListener('pointerdown', (e) => {
+    setPointer(e.clientX, e.clientY)
+    bursts.push({ x: pointer.x, y: pointer.y, r: 8, alpha: 0.8 })
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i]
+      const dx = p.x - pointer.x
+      const dy = p.y - pointer.y
+      const dist = Math.hypot(dx, dy)
+      if (dist > 0.5 && dist < 170) {
+        const force = (1 - dist / 170) * 18
+        p.vx += (dx / dist) * force
+        p.vy += (dy / dist) * force
+      }
+    }
+  })
+
+  ScrollTrigger.create({
+    trigger: stage,
+    start: 'top top',
+    end: 'bottom top',
+    scrub: true,
+    onUpdate: (self) => {
+      scrollProgress = self.progress
+      const done = scrollProgress >= 0.52
+      document.body.classList.toggle('intro-done', done)
+      if (hud) {
+        hud.style.opacity = String(Math.max(0, 1 - scrollProgress * 2.4))
+      }
+      active = scrollProgress < 0.98
+    },
+  })
+
+  let tick = 0
+  const render = () => {
+    rafId = requestAnimationFrame(render)
+    if (!active) return
+    tick += 0.025
+    ctx.clearRect(0, 0, width, height)
+
+    const scatter = Math.min(1, Math.max(0, (scrollProgress - 0.04) / 0.72))
+    const easeScatter = scatter * scatter
+    const fade = Math.max(0, 1 - Math.max(0, (scrollProgress - 0.45) / 0.42))
+    const hoverRadius = finePointer() ? 105 : 80
+
+    ctx.globalAlpha = fade
+    for (let i = 0; i < particles.length; i += 1) {
+      const p = particles[i]
+      const floatX = Math.cos(tick + p.phase) * 1.4 * (1 - easeScatter)
+      const floatY = Math.sin(tick * 1.15 + p.phase) * 1.4 * (1 - easeScatter)
+      const gx = p.tx + (p.sx - p.tx) * easeScatter + floatX
+      const gy = p.ty + (p.sy - p.ty) * easeScatter + floatY
+
+      p.vx += (gx - p.x) * 0.085
+      p.vy += (gy - p.y) * 0.085
+
+      if (scatter < 0.35 && pointer.x > -1000) {
+        const dx = p.x - pointer.x
+        const dy = p.y - pointer.y
+        const d2 = dx * dx + dy * dy
+        if (d2 > 1 && d2 < hoverRadius * hoverRadius) {
+          const dist = Math.sqrt(d2)
+          const push = (1 - dist / hoverRadius) * 4.2
+          p.vx += (dx / dist) * push
+          p.vy += (dy / dist) * push
+        }
+      }
+
+      p.vx *= 0.84
+      p.vy *= 0.84
+      p.x += p.vx
+      p.y += p.vy
+
+      ctx.fillStyle = p.color
+      ctx.beginPath()
+      ctx.arc(p.x, p.y, p.size * (1 + easeScatter * 0.8), 0, Math.PI * 2)
+      ctx.fill()
+    }
+
+    for (let i = bursts.length - 1; i >= 0; i -= 1) {
+      const b = bursts[i]
+      b.r += 5.5
+      b.alpha *= 0.91
+      if (b.alpha < 0.02) { bursts.splice(i, 1); continue }
+      ctx.globalAlpha = b.alpha * fade
+      ctx.strokeStyle = '#00E5FF'
+      ctx.lineWidth = 1.4
+      ctx.beginPath()
+      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2)
+      ctx.stroke()
+    }
+    ctx.globalAlpha = 1
+  }
+  rafId = requestAnimationFrame(render)
+  window.addEventListener('pagehide', () => cancelAnimationFrame(rafId), { once: true })
+}
+
 export async function initLandingMotion() {
   const host = document.querySelector('[data-mark]')
   if (host) {
@@ -603,6 +804,7 @@ export async function initLandingMotion() {
   }
   const mark = document.querySelector('.mark-in')
   if (isReduced()) {
+    document.body.classList.add('intro-done')
     mark?.classList.add('is-in')
     return
   }
@@ -613,6 +815,7 @@ export async function initLandingMotion() {
       loadScript('https://cdn.jsdelivr.net/npm/lenis@1.3.11/dist/lenis.min.js'),
     ])
   } catch {
+    document.body.classList.add('intro-done')
     mark?.classList.add('is-in')
     return
   }
@@ -623,6 +826,8 @@ export async function initLandingMotion() {
   lenis.on('scroll', ScrollTrigger.update)
   gsap.ticker.add((time) => lenis.raf(time * 1000))
   gsap.ticker.lagSmoothing(0)
+
+  wireLogoParticleIntro(gsap, ScrollTrigger, lenis)
 
   // Editorial split-character mask reveal on hero word (keeps aria-label intact).
   const heroWord = document.querySelector('.hero-word')
