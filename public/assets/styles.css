@@ -163,8 +163,7 @@ h1, h2, h3, p { margin: 0; }
     transition: opacity 280ms var(--ease);
     animation: raxehub-border-beam 5.5s linear infinite;
   }
-  .card:hover::before, .card:focus-within::before { opacity: 1; }
-  .card-featured::before { opacity: 0.72; }
+  .card:hover::before, .card:focus-within::before, .card.is-picking::before { opacity: 1; }
   @keyframes raxehub-border-beam {
     to { --beam-angle: 360deg; }
   }
@@ -262,6 +261,7 @@ body.has-intro:not(.intro-done) { overflow: hidden; }
 /* hero */
 .hero {
   position: relative; display: grid; align-items: center;
+  min-height: clamp(460px, 76svh, 680px);
   overflow: hidden; padding-block: clamp(44px, 7vh, 80px);
 }
 .page-hero { position: relative; overflow: hidden; }

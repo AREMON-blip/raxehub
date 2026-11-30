@@ -584,22 +584,27 @@ function wireAmbientStage(stage, gsap, ScrollTrigger, lenis, sparkCount = 10) {
     navWord.addEventListener('pointerenter', () => scrambleText(navWord, 360))
   }
   const footer = document.querySelector('.footer-grid')
-  if (footer && !footer.dataset.revealWired) {
+  if (footer && !footer.dataset.revealWired && document.body.dataset.page !== 'home') {
     footer.dataset.revealWired = '1'
-    gsap.from(footer.children, {
-      y: 12, opacity: 0, duration: 0.4, stagger: 0.06, ease: 'power3.out',
-      scrollTrigger: { trigger: footer, start: 'top 96%', once: true },
+    gsap.set(footer.children, { opacity: 0, y: -24 })
+    gsap.to(footer.children, {
+      y: 0, opacity: 1, duration: 0.44, stagger: 0.08, ease: 'back.out(1.3)', clearProps: 'transform,opacity',
+      scrollTrigger: { trigger: footer, start: 'top 95%', once: true },
     })
   }
 }
 
-function wireLogoParticleIntro(gsap, ScrollTrigger) {
+function wireLogoParticleIntro(gsap, ScrollTrigger, onIntroDismissed) {
   const stage = document.getElementById('logo-stage')
   const canvas = document.getElementById('logo-particles')
-  if (!stage || !canvas) return
+  if (!stage || !canvas) {
+    onIntroDismissed?.()
+    return
+  }
   if (isReduced()) {
     document.body.classList.add('intro-done')
     stage.classList.add('is-gone')
+    onIntroDismissed?.()
     return
   }
 
@@ -607,6 +612,7 @@ function wireLogoParticleIntro(gsap, ScrollTrigger) {
   if (!ctx) {
     document.body.classList.add('intro-done')
     stage.classList.add('is-gone')
+    onIntroDismissed?.()
     return
   }
 
@@ -718,6 +724,7 @@ function wireLogoParticleIntro(gsap, ScrollTrigger) {
         .from('.hero-type .eyebrow-row, .hero-word, .hero-tagline, .hero-type .btn-row', {
           y: -26, opacity: 0, duration: 0.46, stagger: 0.09, clearProps: 'transform,opacity',
         }, '-=0.32')
+      onIntroDismissed?.()
       ScrollTrigger.refresh()
     }, 340)
 
@@ -799,6 +806,111 @@ function wireLogoParticleIntro(gsap, ScrollTrigger) {
   window.addEventListener('pagehide', () => cancelAnimationFrame(rafId), { once: true })
 }
 
+function setupHomeScrollDrops(gsap, ScrollTrigger) {
+  const aboutItems = gsap.utils.toArray('.tentang .label, .tentang .h2, .tentang .tentang-line, .tentang p')
+  const rilisHead = gsap.utils.toArray('section[aria-labelledby="rilis-title"] > div > div:first-child > *')
+  const rilisShelf = document.getElementById('tiles')
+  const rilisCards = gsap.utils.toArray('#tiles .marquee-group:not(.marquee-clone) .tile')
+  const webHead = gsap.utils.toArray('section[aria-labelledby="web-home-title"] > div > div:first-child > *')
+  const webCards = gsap.utils.toArray('#home-web .web-card')
+  const footItems = gsap.utils.toArray('.footer-grid > *')
+
+  const hiddenTargets = [...aboutItems, ...rilisHead, rilisShelf, ...webHead, ...webCards, ...footItems].filter(Boolean)
+  if (hiddenTargets.length) gsap.set(hiddenTargets, { opacity: 0, y: -40 })
+  if (rilisCards.length) gsap.set(rilisCards, { opacity: 0, y: -32 })
+
+  let armed = false
+  const armTriggers = () => {
+    if (armed) return
+    armed = true
+
+    const about = document.querySelector('.tentang')
+    if (about && aboutItems.length) {
+      gsap.to(aboutItems, {
+        y: 0, opacity: 1, duration: 0.48, stagger: 0.09, ease: 'back.out(1.35)',
+        clearProps: 'transform,opacity',
+        scrollTrigger: { trigger: about, start: 'top 84%', once: true },
+      })
+    }
+
+    const rilisSection = document.querySelector('section[aria-labelledby="rilis-title"]')
+    if (rilisSection) {
+      const rilisTl = gsap.timeline({
+        scrollTrigger: { trigger: rilisSection, start: 'top 84%', once: true },
+      })
+      if (rilisHead.length) {
+        rilisTl.to(rilisHead, {
+          y: 0, opacity: 1, duration: 0.44, stagger: 0.08, ease: 'back.out(1.35)', clearProps: 'transform,opacity',
+        })
+      }
+      if (rilisShelf) {
+        rilisTl.to(rilisShelf, {
+          y: 0, opacity: 1, duration: 0.4, ease: 'power3.out', clearProps: 'transform,opacity',
+        }, '-=0.24')
+      }
+      if (rilisCards.length) {
+        rilisTl.to(rilisCards, {
+          y: 0, opacity: 1, duration: 0.48, stagger: 0.09, ease: 'back.out(1.35)', clearProps: 'transform,opacity',
+        }, '<')
+      }
+    }
+
+    const webSection = document.querySelector('section[aria-labelledby="web-home-title"]')
+    if (webSection) {
+      const webTl = gsap.timeline({
+        scrollTrigger: { trigger: webSection, start: 'top 84%', once: true },
+      })
+      if (webHead.length) {
+        webTl.to(webHead, {
+          y: 0, opacity: 1, duration: 0.44, stagger: 0.08, ease: 'back.out(1.35)', clearProps: 'transform,opacity',
+        })
+      }
+      if (webCards.length) {
+        webTl.to(webCards, {
+          y: 0, opacity: 1, duration: 0.52, stagger: 0.12, ease: 'back.out(1.35)', clearProps: 'transform,opacity',
+        }, '-=0.2')
+      }
+      const thumbs = webSection.querySelectorAll('.web-thumb')
+      if (thumbs.length) {
+        webTl.fromTo(thumbs, { clipPath: 'inset(10% 0% 10% 0%)' }, {
+          clipPath: 'inset(0% 0% 0% 0%)', duration: 0.5, stagger: 0.09, ease: 'power3.out', clearProps: 'clipPath',
+        }, '<0.08')
+      }
+    }
+
+    const footer = document.querySelector('.footer')
+    if (footer && footItems.length) {
+      gsap.to(footItems, {
+        y: 0, opacity: 1, duration: 0.44, stagger: 0.08, ease: 'back.out(1.3)', clearProps: 'transform,opacity',
+        scrollTrigger: { trigger: footer, start: 'top 94%', once: true },
+      })
+    }
+
+    ScrollTrigger.refresh()
+  }
+
+  return () => {
+    const canScroll = document.documentElement.scrollHeight > window.innerHeight + 24
+    if (!canScroll || window.scrollY > 12) {
+      armTriggers()
+      return
+    }
+    const cleanup = () => {
+      window.removeEventListener('scroll', onScroll)
+      window.removeEventListener('wheel', onIntent)
+      window.removeEventListener('touchmove', onIntent)
+      window.removeEventListener('keydown', onKey)
+    }
+    const onIntent = () => { cleanup(); armTriggers() }
+    const onScroll = () => { if (window.scrollY > 8) onIntent() }
+    const onKey = (e) => { if (['ArrowDown', 'PageDown', 'Space', ' '].includes(e.key)) onIntent() }
+    window.addEventListener('scroll', onScroll, { passive: true })
+    window.addEventListener('wheel', onIntent, { passive: true })
+    window.addEventListener('touchmove', onIntent, { passive: true })
+    window.addEventListener('keydown', onKey)
+  }
+}
+
 export async function initLandingMotion() {
   const host = document.querySelector('[data-mark]')
   if (host) {
@@ -832,7 +944,8 @@ export async function initLandingMotion() {
   gsap.ticker.add((time) => lenis.raf(time * 1000))
   gsap.ticker.lagSmoothing(0)
 
-  wireLogoParticleIntro(gsap, ScrollTrigger)
+  const onIntroDismissed = setupHomeScrollDrops(gsap, ScrollTrigger)
+  wireLogoParticleIntro(gsap, ScrollTrigger, onIntroDismissed)
 
   // Editorial split-character mask reveal on hero word (keeps aria-label intact).
   const heroWord = document.querySelector('.hero-word')
@@ -846,13 +959,6 @@ export async function initLandingMotion() {
   }
 
   mark?.classList.add('is-in')
-  const intro = gsap.timeline({ defaults: { ease: 'power4.out' } })
-  if (document.querySelectorAll('.hero-word .char-in').length) {
-    intro.from('.hero-word .char-in', { yPercent: 110, duration: 0.52, stagger: 0.035 })
-  }
-  intro.from('.hero-type .label, .hero-tagline, .hero-type .btn-row', {
-    y: 14, duration: 0.42, stagger: 0.06,
-  }, '-=0.34')
 
   // Scroll progress hairline: native CSS scroll-driven animation runs on the compositor;
   // only attach GSAP fallback in browsers without animation-timeline: scroll().
@@ -877,25 +983,6 @@ export async function initLandingMotion() {
     scrollTrigger: { trigger: '.hero', start: 'top top', end: 'bottom top', scrub: true },
   })
 
-  // Snappy batch stagger for APK tiles & Web cards (never leaves cards stuck at opacity:0).
-  ScrollTrigger.batch('.tile, .web-card', {
-    start: 'top 92%',
-    once: true,
-    onEnter: (batch) => {
-      gsap.fromTo(batch, { y: 22, scale: 0.98 }, {
-        y: 0, scale: 1, duration: 0.42, stagger: 0.06, ease: 'power3.out', overwrite: 'auto',
-      })
-    },
-  })
-
-  // Curtain clip-path unmask on Web preview thumbnails.
-  if (document.querySelectorAll('#home-web .web-thumb').length) {
-    gsap.from('#home-web .web-thumb', {
-      clipPath: 'inset(8% 0% 8% 0%)', duration: 0.52, stagger: 0.08, ease: 'power3.out',
-      scrollTrigger: { trigger: '#home-web', start: 'top 90%', once: true },
-    })
-  }
-
   wireAmbientStage(document.querySelector('.hero'), gsap, ScrollTrigger, lenis, 10)
   wireInteractiveChars(document.querySelector('.hero-word'), gsap)
 
@@ -904,23 +991,6 @@ export async function initLandingMotion() {
   gsap.to('.plate-b', { rotation: -13, y: 14, duration: 5.8, repeat: -1, yoyo: true, ease: 'sine.inOut' })
   gsap.to('.hero-mark-host svg', { y: -6, duration: 2.8, repeat: -1, yoyo: true, ease: 'sine.inOut' })
 
-  const about = document.querySelector('.tentang')
-  if (about) {
-    const aboutTl = gsap.timeline({
-      defaults: { ease: 'power3.out' },
-      scrollTrigger: { trigger: about, start: 'top 88%', once: true },
-    })
-    aboutTl
-      .from(about.querySelectorAll('.label, .h2'), { y: 16, duration: 0.44, stagger: 0.06 })
-      .from(about.querySelector('.tentang-line'), { scaleX: 0, duration: 0.46 }, '-=0.28')
-      .from(about.querySelectorAll('p'), { y: 14, duration: 0.42, stagger: 0.08 }, '-=0.28')
-  }
-  gsap.utils.toArray('#rilis-title, #web-home-title').forEach((heading) => {
-    gsap.from(heading, {
-      y: 16, duration: 0.42, ease: 'power3.out',
-      scrollTrigger: { trigger: heading, start: 'top 92%', once: true },
-    })
-  })
   window.addEventListener('load', () => ScrollTrigger.refresh(), { once: true })
 }
 
@@ -947,18 +1017,26 @@ export async function initDetailMotion() {
     tl.from(head.querySelector('.detail-icon'), { scale: 0.9, y: 10, duration: 0.42 })
       .from(head.querySelectorAll('.badge, .h1, .lead'), { y: 14, duration: 0.4, stagger: 0.05 }, '<0.06')
   }
+  const detailDrops = gsap.utils.toArray('.shot, .version-row')
+  if (detailDrops.length) gsap.set(detailDrops, { opacity: 0, y: -30 })
   ScrollTrigger.batch('.shot', {
-    start: 'top 92%',
+    start: 'top 90%',
     once: true,
     onEnter: (batch) => {
-      gsap.fromTo(batch, { y: 18, scale: 0.96 }, { y: 0, scale: 1, duration: 0.4, stagger: 0.06, ease: 'power3.out', overwrite: 'auto' })
+      gsap.to(batch, {
+        y: 0, opacity: 1, duration: 0.45, stagger: 0.07, ease: 'back.out(1.3)',
+        overwrite: 'auto', clearProps: 'transform,opacity',
+      })
     },
   })
   ScrollTrigger.batch('.version-row', {
-    start: 'top 94%',
+    start: 'top 92%',
     once: true,
     onEnter: (batch) => {
-      gsap.fromTo(batch, { y: 14 }, { y: 0, duration: 0.36, stagger: 0.05, ease: 'power3.out', overwrite: 'auto' })
+      gsap.to(batch, {
+        y: 0, opacity: 1, duration: 0.45, stagger: 0.07, ease: 'back.out(1.3)',
+        overwrite: 'auto', clearProps: 'transform,opacity',
+      })
     },
   })
 }
@@ -999,19 +1077,22 @@ export async function initCatalogMotion() {
   if (document.querySelector('main .lead')) {
     intro.from('main .lead', { y: 12, duration: 0.4, ease: 'power3.out' }, '-=0.28')
   }
+  const catalogCards = gsap.utils.toArray('#catalog .tile, #catalog .web-card')
+  if (catalogCards.length) gsap.set(catalogCards, { opacity: 0, y: -38 })
   ScrollTrigger.batch('#catalog .tile, #catalog .web-card', {
-    start: 'top 94%',
+    start: 'top 88%',
     once: true,
     onEnter: (batch) => {
-      gsap.fromTo(batch, { y: 20, scale: 0.98 }, {
-        y: 0, scale: 1, duration: 0.42, stagger: 0.06, ease: 'power3.out', overwrite: 'auto',
+      gsap.to(batch, {
+        opacity: 1, y: 0, duration: 0.5, stagger: 0.09, ease: 'back.out(1.35)',
+        overwrite: 'auto', clearProps: 'transform,opacity',
       })
     },
   })
   if (document.querySelectorAll('#catalog .web-thumb').length) {
-    gsap.from('#catalog .web-thumb', {
-      clipPath: 'inset(8% 0% 8% 0%)', duration: 0.5, stagger: 0.08, ease: 'power3.out',
-      scrollTrigger: { trigger: '#catalog', start: 'top 92%', once: true },
+    gsap.fromTo('#catalog .web-thumb', { clipPath: 'inset(10% 0% 10% 0%)' }, {
+      clipPath: 'inset(0% 0% 0% 0%)', duration: 0.5, stagger: 0.09, ease: 'power3.out', clearProps: 'clipPath',
+      scrollTrigger: { trigger: '#catalog', start: 'top 90%', once: true },
     })
   }
 }

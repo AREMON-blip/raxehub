@@ -2,7 +2,7 @@ import {
   APK_SEED, WEB_SEED, ApiFailure, PK, api, copyButton, esc,
   formatBytes, initCatalogMotion, initDetailMotion, initLandingMotion, listApps, mergeCatalog, renderChangelogHtml, renderChrome, skeletonCards,
   wireCards, wireCopy,
-} from './shared.js'
+} from './shared.js?v=6'
 
 function versionLabel(app) {
   return app?.latestVersion?.versionName ? `v${app.latestVersion.versionName}` : 'Rilis'
@@ -95,7 +95,12 @@ async function bootHome() {
   ])
   const mount = document.getElementById('tiles')
   mount.innerHTML = skeletonCards(3)
-  const apps = await loadCatalog('apk', APK_SEED)
+  const webMount = document.getElementById('home-web')
+  if (webMount) webMount.innerHTML = skeletonCards(2)
+  const [apps, webs] = await Promise.all([
+    loadCatalog('apk', APK_SEED),
+    webMount ? loadCatalog('web', WEB_SEED) : Promise.resolve([]),
+  ])
   const rilisTitle = document.getElementById('rilis-title')
   if (rilisTitle) rilisTitle.textContent = `${apps.length} di rak`
   const cardsHtml = apps.map((app, index) => tileHtml(app, index === 0)).join('')
@@ -104,10 +109,7 @@ async function bootHome() {
     <div class="marquee-group">${cardsHtml}</div>
     <div class="marquee-group marquee-clone" aria-hidden="true">${cardsHtml}</div>
   </div>`
-  const webMount = document.getElementById('home-web')
   if (webMount) {
-    webMount.innerHTML = skeletonCards(2)
-    const webs = await loadCatalog('web', WEB_SEED)
     const webTitle = document.getElementById('web-home-title')
     if (webTitle) webTitle.textContent = `${webs.length} yang live`
     webMount.innerHTML = webs.map(webCard).join('')
