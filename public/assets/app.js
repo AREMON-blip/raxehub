@@ -2,7 +2,7 @@ import {
   APK_SEED, WEB_SEED, ApiFailure, PK, api, copyButton, esc,
   formatBytes, initCatalogMotion, initDetailMotion, initLandingMotion, listApps, mergeCatalog, renderChangelogHtml, renderChrome, skeletonCards,
   wireCards, wireCopy,
-} from './shared.js?v=6'
+} from './shared.js?v=7'
 
 function versionLabel(app) {
   return app?.latestVersion?.versionName ? `v${app.latestVersion.versionName}` : 'Rilis'

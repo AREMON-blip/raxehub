@@ -594,122 +594,86 @@ function wireAmbientStage(stage, gsap, ScrollTrigger, lenis, sparkCount = 10) {
   }
 }
 
-function wireLogoParticleIntro(gsap, ScrollTrigger, onIntroDismissed) {
+function wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed) {
   const stage = document.getElementById('logo-stage')
-  const canvas = document.getElementById('logo-particles')
-  if (!stage || !canvas) {
+  const svgHost = document.getElementById('intro-svg-host')
+  if (!stage || !svgHost) {
     onIntroDismissed?.()
     return
   }
-  if (isReduced()) {
+  if (isReduced() || !svgMarkup) {
     document.body.classList.add('intro-done')
     stage.classList.add('is-gone')
     onIntroDismissed?.()
     return
   }
 
-  const ctx = canvas.getContext('2d')
-  if (!ctx) {
-    document.body.classList.add('intro-done')
-    stage.classList.add('is-gone')
-    onIntroDismissed?.()
-    return
-  }
+  // Inject crisp vector mark and strip dark square <rect> backdrops so R floats cleanly on var(--bg).
+  svgHost.innerHTML = svgMarkup
+  svgHost.querySelectorAll('rect').forEach((r) => r.remove())
 
-  const dpr = Math.min(window.devicePixelRatio || 1, 2)
-  let width = 0
-  let height = 0
-  let particles = []
+  const svg = svgHost.querySelector('svg')
+  const stem = svgHost.querySelector('#stem')
+  const bowl = svgHost.querySelector('#bowl')
+  const leg = svgHost.querySelector('#leg')
+  const rings = [...svgHost.querySelectorAll('circle')]
+  const orbit = stage.querySelector('.intro-orbit')
+  const ringA = stage.querySelector('.ring-a')
+  const ringB = stage.querySelector('.ring-b')
+
+  // Kinetic split-assemble entrance: 3 geometric pieces lock together + ring draws itself.
+  const assemble = gsap.timeline({ defaults: { ease: 'expo.out' } })
+  if (rings.length) {
+    rings.forEach((c) => {
+      const len = 2 * Math.PI * Number(c.getAttribute('r') || 212)
+      gsap.set(c, { strokeDasharray: len, strokeDashoffset: len, opacity: 0.9 })
+    })
+    assemble.to(rings, { strokeDashoffset: 0, duration: 1.0, stagger: 0.12, ease: 'power3.inOut' }, 0)
+  }
+  if (stem) assemble.from(stem, { x: -72, y: 42, opacity: 0, duration: 0.72 }, 0.08)
+  if (bowl) assemble.from(bowl, { x: 72, y: -42, opacity: 0, duration: 0.72 }, 0.16)
+  if (leg) assemble.from(leg, { x: 54, y: 64, opacity: 0, duration: 0.72 }, 0.24)
+  if (orbit) assemble.from(orbit, { scale: 0.75, opacity: 0, duration: 0.8 }, 0.2)
+
+  // Gentle 3D hover float + interactive cursor tilt.
+  const floatTween = svg
+    ? gsap.to(svg, { y: -8, duration: 2.6, repeat: -1, yoyo: true, ease: 'sine.inOut' })
+    : null
+
   let exploded = false
-  let active = true
-  let rafId = 0
-  const pointer = { x: -9999, y: -9999 }
-  const bursts = []
-
-  const buildParticlesFromImage = (img) => {
-    const sampleSize = finePointer() ? 220 : 170
-    const off = document.createElement('canvas')
-    off.width = sampleSize
-    off.height = sampleSize
-    const octx = off.getContext('2d', { willReadFrequently: true })
-    if (!octx) return
-    octx.drawImage(img, 0, 0, sampleSize, sampleSize)
-    const { data } = octx.getImageData(0, 0, sampleSize, sampleSize)
-    const step = finePointer() ? 4 : 5
-    const logoSize = Math.min(width * 0.72, height * 0.56, 380)
-    const ox = (width - logoSize) / 2
-    const oy = (height - logoSize) / 2 - 12
-    const next = []
-    for (let y = 0; y < sampleSize; y += step) {
-      for (let x = 0; x < sampleSize; x += step) {
-        const idx = (y * sampleSize + x) * 4
-        const r = data[idx]
-        const g = data[idx + 1]
-        const b = data[idx + 2]
-        const a = data[idx + 3]
-        if (a < 120 || (r + g + b) < 125) continue
-        const tx = ox + (x / sampleSize) * logoSize
-        const ty = oy + (y / sampleSize) * logoSize
-        next.push({
-          tx, ty,
-          x: width / 2 + (Math.random() - 0.5) * width * 0.9,
-          y: height / 2 + (Math.random() - 0.5) * height * 0.9,
-          vx: 0, vy: 0,
-          size: (r > 220 && g > 220 && b > 220 ? 1.5 : 2.15) + Math.random() * 0.9,
-          color: `rgb(${r},${g},${b})`,
-          phase: Math.random() * Math.PI * 2,
-          alpha: 1,
-        })
-      }
-    }
-    particles = next
+  if (finePointer()) {
+    const rxTo = gsap.quickTo(svgHost, 'rotationX', { duration: 0.35, ease: 'power3.out' })
+    const ryTo = gsap.quickTo(svgHost, 'rotationY', { duration: 0.35, ease: 'power3.out' })
+    stage.addEventListener('pointermove', (e) => {
+      if (exploded) return
+      const rect = stage.getBoundingClientRect()
+      const nx = (e.clientX - rect.left) / rect.width - 0.5
+      const ny = (e.clientY - rect.top) / rect.height - 0.5
+      ryTo(nx * 26)
+      rxTo(-ny * 26)
+    })
+    stage.addEventListener('pointerleave', () => {
+      if (exploded) return
+      rxTo(0); ryTo(0)
+    })
   }
 
-  let loadedImg = null
-  const resize = () => {
-    const rect = canvas.getBoundingClientRect()
-    width = Math.max(1, rect.width)
-    height = Math.max(1, rect.height)
-    canvas.width = Math.round(width * dpr)
-    canvas.height = Math.round(height * dpr)
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (loadedImg && !exploded) buildParticlesFromImage(loadedImg)
-  }
-  resize()
-  window.addEventListener('resize', resize, { passive: true })
-
-  const img = new Image()
-  img.onload = () => {
-    loadedImg = img
-    if (!exploded) buildParticlesFromImage(img)
-  }
-  img.src = '/assets/mark.svg'
-
-  const setPointer = (clientX, clientY) => {
-    const rect = canvas.getBoundingClientRect()
-    pointer.x = clientX - rect.left
-    pointer.y = clientY - rect.top
-  }
-  stage.addEventListener('pointermove', (e) => { if (!exploded) setPointer(e.clientX, e.clientY) })
-  stage.addEventListener('pointerleave', () => { pointer.x = -9999; pointer.y = -9999 })
-
-  const triggerExplode = (originX, originY) => {
+  const triggerExplode = () => {
     if (exploded) return
     exploded = true
+    floatTween?.kill()
     stage.classList.add('is-exploding')
-    const cx = Number.isFinite(originX) ? originX : width / 2
-    const cy = Number.isFinite(originY) ? originY : height / 2
-    bursts.push({ x: cx, y: cy, r: 10, alpha: 0.95, color: '#00E5FF', speed: 12 })
-    bursts.push({ x: cx, y: cy, r: 4, alpha: 0.75, color: '#A855F7', speed: 8 })
-    for (let i = 0; i < particles.length; i += 1) {
-      const p = particles[i]
-      const angle = Math.atan2(p.y - cy, p.x - cx) + (Math.random() - 0.5) * 0.55
-      const speed = 10 + Math.random() * 22
-      p.vx = Math.cos(angle) * speed
-      p.vy = Math.sin(angle) * speed - 2.5
-    }
 
-    // Reveal site + drop-in menu & hero items 1-by-1 with crisp gravity bounce!
+    // Kinetic shatter + 3D zoom-through + dual neon shockwave rings.
+    const out = gsap.timeline({ defaults: { ease: 'power3.in' } })
+    if (stem) out.to(stem, { x: -160, y: 90, rotation: -24, opacity: 0, duration: 0.42 }, 0)
+    if (bowl) out.to(bowl, { x: 160, y: -90, rotation: 22, opacity: 0, duration: 0.42 }, 0)
+    if (leg) out.to(leg, { x: 140, y: 150, rotation: 34, opacity: 0, duration: 0.42 }, 0)
+    if (rings.length) out.to(rings, { scale: 1.75, transformOrigin: '50% 50%', opacity: 0, duration: 0.45, ease: 'power2.out' }, 0)
+    if (orbit) out.to(orbit, { scale: 1.9, opacity: 0, duration: 0.45, ease: 'power2.out' }, 0)
+    if (ringA) out.fromTo(ringA, { scale: 0.85, opacity: 0.9 }, { scale: 2.8, opacity: 0, duration: 0.55, ease: 'power2.out' }, 0)
+    if (ringB) out.fromTo(ringB, { scale: 0.7, opacity: 0.8 }, { scale: 2.2, opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.06)
+
     window.setTimeout(() => {
       stage.classList.add('is-leaving')
       document.body.classList.add('intro-done')
@@ -726,84 +690,20 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, onIntroDismissed) {
         }, '-=0.32')
       onIntroDismissed?.()
       ScrollTrigger.refresh()
-    }, 340)
+    }, 280)
 
     window.setTimeout(() => {
-      active = false
       stage.classList.add('is-gone')
-    }, 820)
+    }, 760)
   }
 
-  stage.addEventListener('pointerdown', (e) => {
-    const rect = canvas.getBoundingClientRect()
-    triggerExplode(e.clientX - rect.left, e.clientY - rect.top)
-  })
+  stage.addEventListener('pointerdown', triggerExplode)
   stage.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
-      triggerExplode(width / 2, height / 2)
+      triggerExplode()
     }
   })
-
-  let tick = 0
-  const render = () => {
-    rafId = requestAnimationFrame(render)
-    if (!active) return
-    tick += 0.025
-    ctx.clearRect(0, 0, width, height)
-
-    const hoverRadius = finePointer() ? 105 : 80
-    for (let i = 0; i < particles.length; i += 1) {
-      const p = particles[i]
-      if (!exploded) {
-        const gx = p.tx + Math.cos(tick + p.phase) * 1.4
-        const gy = p.ty + Math.sin(tick * 1.15 + p.phase) * 1.4
-        p.vx += (gx - p.x) * 0.085
-        p.vy += (gy - p.y) * 0.085
-        if (pointer.x > -1000) {
-          const dx = p.x - pointer.x
-          const dy = p.y - pointer.y
-          const d2 = dx * dx + dy * dy
-          if (d2 > 1 && d2 < hoverRadius * hoverRadius) {
-            const dist = Math.sqrt(d2)
-            const push = (1 - dist / hoverRadius) * 4.2
-            p.vx += (dx / dist) * push
-            p.vy += (dy / dist) * push
-          }
-        }
-        p.vx *= 0.84
-        p.vy *= 0.84
-      } else {
-        p.vy += 0.28
-        p.vx *= 0.985
-        p.alpha *= 0.955
-      }
-      p.x += p.vx
-      p.y += p.vy
-      if (p.alpha < 0.02) continue
-      ctx.globalAlpha = p.alpha
-      ctx.fillStyle = p.color
-      ctx.beginPath()
-      ctx.arc(p.x, p.y, p.size * (exploded ? 1.2 : 1), 0, Math.PI * 2)
-      ctx.fill()
-    }
-
-    for (let i = bursts.length - 1; i >= 0; i -= 1) {
-      const b = bursts[i]
-      b.r += b.speed
-      b.alpha *= 0.9
-      if (b.alpha < 0.02) { bursts.splice(i, 1); continue }
-      ctx.globalAlpha = b.alpha
-      ctx.strokeStyle = b.color
-      ctx.lineWidth = 1.8
-      ctx.beginPath()
-      ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    ctx.globalAlpha = 1
-  }
-  rafId = requestAnimationFrame(render)
-  window.addEventListener('pagehide', () => cancelAnimationFrame(rafId), { once: true })
 }
 
 function setupHomeScrollDrops(gsap, ScrollTrigger) {
@@ -913,12 +813,11 @@ function setupHomeScrollDrops(gsap, ScrollTrigger) {
 
 export async function initLandingMotion() {
   const host = document.querySelector('[data-mark]')
-  if (host) {
-    try {
-      const svg = await (await fetch('/assets/mark.svg')).text()
-      host.innerHTML = svg
-    } catch { /* mark missing: chrome still renders */ }
-  }
+  let svgMarkup = ''
+  try {
+    svgMarkup = await (await fetch('/assets/mark.svg')).text()
+    if (host) host.innerHTML = svgMarkup
+  } catch { /* mark missing: chrome still renders */ }
   const mark = document.querySelector('.mark-in')
   if (isReduced()) {
     document.body.classList.add('intro-done')
@@ -945,7 +844,7 @@ export async function initLandingMotion() {
   gsap.ticker.lagSmoothing(0)
 
   const onIntroDismissed = setupHomeScrollDrops(gsap, ScrollTrigger)
-  wireLogoParticleIntro(gsap, ScrollTrigger, onIntroDismissed)
+  wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed)
 
   // Editorial split-character mask reveal on hero word (keeps aria-label intact).
   const heroWord = document.querySelector('.hero-word')
