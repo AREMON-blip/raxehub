@@ -608,14 +608,17 @@ function wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed) {
     return
   }
 
-  // Inject crisp vector mark and strip dark square <rect> backdrops so R floats cleanly on var(--bg).
+  // Inject crisp vector mark with unique gradient IDs so display:none never breaks Hero's SVG gradients,
+  // and strip dark square <rect> backdrops so R floats cleanly on var(--bg).
   svgHost.innerHTML = svgMarkup
+    .replace(/\bid="([^"]+)"/g, 'id="intro-$1"')
+    .replace(/url\(#([^)]+)\)/g, 'url(#intro-$1)')
   svgHost.querySelectorAll('rect').forEach((r) => r.remove())
 
   const svg = svgHost.querySelector('svg')
-  const stem = svgHost.querySelector('#stem')
-  const bowl = svgHost.querySelector('#bowl')
-  const leg = svgHost.querySelector('#leg')
+  const stem = svgHost.querySelector('#intro-stem')
+  const bowl = svgHost.querySelector('#intro-bowl')
+  const leg = svgHost.querySelector('#intro-leg')
   const rings = [...svgHost.querySelectorAll('circle')]
   const orbit = stage.querySelector('.intro-orbit')
   const ringA = stage.querySelector('.ring-a')
@@ -694,6 +697,7 @@ function wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed) {
 
     window.setTimeout(() => {
       stage.classList.add('is-gone')
+      svgHost.innerHTML = ''
     }, 760)
   }
 
