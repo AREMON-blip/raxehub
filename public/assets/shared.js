@@ -593,19 +593,20 @@ function wireAmbientStage(stage, gsap, ScrollTrigger, lenis, sparkCount = 10) {
   }
 }
 
-function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
+function wireLogoParticleIntro(gsap, ScrollTrigger) {
   const stage = document.getElementById('logo-stage')
   const canvas = document.getElementById('logo-particles')
-  const mainEl = document.getElementById('main')
   if (!stage || !canvas) return
   if (isReduced()) {
     document.body.classList.add('intro-done')
+    stage.classList.add('is-gone')
     return
   }
 
   const ctx = canvas.getContext('2d')
   if (!ctx) {
     document.body.classList.add('intro-done')
+    stage.classList.add('is-gone')
     return
   }
 
@@ -613,20 +614,11 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
   let width = 0
   let height = 0
   let particles = []
-  let scrollProgress = 0
+  let exploded = false
   let active = true
   let rafId = 0
-  const pointer = { x: -9999, y: -9999, down: false }
+  const pointer = { x: -9999, y: -9999 }
   const bursts = []
-  const hud = stage.querySelector('.intro-hud')
-
-  const skipBtn = document.getElementById('intro-skip')
-  skipBtn?.addEventListener('click', () => {
-    if (mainEl) {
-      if (lenis) lenis.scrollTo(mainEl, { duration: 1.0 })
-      else mainEl.scrollIntoView({ behavior: 'smooth' })
-    }
-  })
 
   const buildParticlesFromImage = (img) => {
     const sampleSize = finePointer() ? 220 : 170
@@ -638,9 +630,9 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
     octx.drawImage(img, 0, 0, sampleSize, sampleSize)
     const { data } = octx.getImageData(0, 0, sampleSize, sampleSize)
     const step = finePointer() ? 4 : 5
-    const logoSize = Math.min(width * 0.72, height * 0.56, 400)
+    const logoSize = Math.min(width * 0.72, height * 0.56, 380)
     const ox = (width - logoSize) / 2
-    const oy = (height - logoSize) / 2 - 10
+    const oy = (height - logoSize) / 2 - 12
     const next = []
     for (let y = 0; y < sampleSize; y += step) {
       for (let x = 0; x < sampleSize; x += step) {
@@ -649,22 +641,18 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
         const g = data[idx + 1]
         const b = data[idx + 2]
         const a = data[idx + 3]
-        // Filter out dark backdrop pixels so only the vibrant R mark + ring become particles
         if (a < 120 || (r + g + b) < 125) continue
         const tx = ox + (x / sampleSize) * logoSize
         const ty = oy + (y / sampleSize) * logoSize
-        const angle = Math.atan2(ty - height / 2, tx - width / 2) + (Math.random() - 0.5) * 0.7
-        const dist = Math.max(width, height) * (0.48 + Math.random() * 0.55)
-        const sx = width / 2 + Math.cos(angle) * dist
-        const sy = height / 2 + Math.sin(angle) * dist
         next.push({
-          tx, ty, sx, sy,
-          x: sx * 0.65 + tx * 0.35 + (Math.random() - 0.5) * 140,
-          y: sy * 0.65 + ty * 0.35 + (Math.random() - 0.5) * 140,
+          tx, ty,
+          x: width / 2 + (Math.random() - 0.5) * width * 0.9,
+          y: height / 2 + (Math.random() - 0.5) * height * 0.9,
           vx: 0, vy: 0,
-          size: (r > 220 && g > 220 && b > 220 ? 1.5 : 2.1) + Math.random() * 0.9,
+          size: (r > 220 && g > 220 && b > 220 ? 1.5 : 2.15) + Math.random() * 0.9,
           color: `rgb(${r},${g},${b})`,
           phase: Math.random() * Math.PI * 2,
+          alpha: 1,
         })
       }
     }
@@ -679,7 +667,7 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
     canvas.width = Math.round(width * dpr)
     canvas.height = Math.round(height * dpr)
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
-    if (loadedImg) buildParticlesFromImage(loadedImg)
+    if (loadedImg && !exploded) buildParticlesFromImage(loadedImg)
   }
   resize()
   window.addEventListener('resize', resize, { passive: true })
@@ -687,7 +675,7 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
   const img = new Image()
   img.onload = () => {
     loadedImg = img
-    buildParticlesFromImage(img)
+    if (!exploded) buildParticlesFromImage(img)
   }
   img.src = '/assets/mark.svg'
 
@@ -696,38 +684,58 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
     pointer.x = clientX - rect.left
     pointer.y = clientY - rect.top
   }
-  canvas.addEventListener('pointermove', (e) => setPointer(e.clientX, e.clientY))
-  canvas.addEventListener('pointerleave', () => { pointer.x = -9999; pointer.y = -9999 })
-  canvas.addEventListener('pointerdown', (e) => {
-    setPointer(e.clientX, e.clientY)
-    bursts.push({ x: pointer.x, y: pointer.y, r: 8, alpha: 0.8 })
+  stage.addEventListener('pointermove', (e) => { if (!exploded) setPointer(e.clientX, e.clientY) })
+  stage.addEventListener('pointerleave', () => { pointer.x = -9999; pointer.y = -9999 })
+
+  const triggerExplode = (originX, originY) => {
+    if (exploded) return
+    exploded = true
+    stage.classList.add('is-exploding')
+    const cx = Number.isFinite(originX) ? originX : width / 2
+    const cy = Number.isFinite(originY) ? originY : height / 2
+    bursts.push({ x: cx, y: cy, r: 10, alpha: 0.95, color: '#00E5FF', speed: 12 })
+    bursts.push({ x: cx, y: cy, r: 4, alpha: 0.75, color: '#A855F7', speed: 8 })
     for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i]
-      const dx = p.x - pointer.x
-      const dy = p.y - pointer.y
-      const dist = Math.hypot(dx, dy)
-      if (dist > 0.5 && dist < 170) {
-        const force = (1 - dist / 170) * 18
-        p.vx += (dx / dist) * force
-        p.vy += (dy / dist) * force
-      }
+      const angle = Math.atan2(p.y - cy, p.x - cx) + (Math.random() - 0.5) * 0.55
+      const speed = 10 + Math.random() * 22
+      p.vx = Math.cos(angle) * speed
+      p.vy = Math.sin(angle) * speed - 2.5
     }
-  })
 
-  ScrollTrigger.create({
-    trigger: stage,
-    start: 'top top',
-    end: 'bottom top',
-    scrub: true,
-    onUpdate: (self) => {
-      scrollProgress = self.progress
-      const done = scrollProgress >= 0.52
-      document.body.classList.toggle('intro-done', done)
-      if (hud) {
-        hud.style.opacity = String(Math.max(0, 1 - scrollProgress * 2.4))
-      }
-      active = scrollProgress < 0.98
-    },
+    // Reveal site + drop-in menu & hero items 1-by-1 with crisp gravity bounce!
+    window.setTimeout(() => {
+      stage.classList.add('is-leaving')
+      document.body.classList.add('intro-done')
+      const drop = gsap.timeline({ defaults: { ease: 'back.out(1.45)' } })
+      drop
+        .from('.nav-word, .nav-link', {
+          y: -44, opacity: 0, duration: 0.5, stagger: 0.08, clearProps: 'transform,opacity',
+        })
+        .from('.hero-mark-host', {
+          y: -36, scale: 0.88, opacity: 0, duration: 0.5, clearProps: 'transform,opacity',
+        }, '-=0.28')
+        .from('.hero-type .eyebrow-row, .hero-word, .hero-tagline, .hero-type .btn-row', {
+          y: -26, opacity: 0, duration: 0.46, stagger: 0.09, clearProps: 'transform,opacity',
+        }, '-=0.32')
+      ScrollTrigger.refresh()
+    }, 340)
+
+    window.setTimeout(() => {
+      active = false
+      stage.classList.add('is-gone')
+    }, 820)
+  }
+
+  stage.addEventListener('pointerdown', (e) => {
+    const rect = canvas.getBoundingClientRect()
+    triggerExplode(e.clientX - rect.left, e.clientY - rect.top)
+  })
+  stage.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      triggerExplode(width / 2, height / 2)
+    }
   })
 
   let tick = 0
@@ -737,53 +745,50 @@ function wireLogoParticleIntro(gsap, ScrollTrigger, lenis) {
     tick += 0.025
     ctx.clearRect(0, 0, width, height)
 
-    const scatter = Math.min(1, Math.max(0, (scrollProgress - 0.04) / 0.72))
-    const easeScatter = scatter * scatter
-    const fade = Math.max(0, 1 - Math.max(0, (scrollProgress - 0.45) / 0.42))
     const hoverRadius = finePointer() ? 105 : 80
-
-    ctx.globalAlpha = fade
     for (let i = 0; i < particles.length; i += 1) {
       const p = particles[i]
-      const floatX = Math.cos(tick + p.phase) * 1.4 * (1 - easeScatter)
-      const floatY = Math.sin(tick * 1.15 + p.phase) * 1.4 * (1 - easeScatter)
-      const gx = p.tx + (p.sx - p.tx) * easeScatter + floatX
-      const gy = p.ty + (p.sy - p.ty) * easeScatter + floatY
-
-      p.vx += (gx - p.x) * 0.085
-      p.vy += (gy - p.y) * 0.085
-
-      if (scatter < 0.35 && pointer.x > -1000) {
-        const dx = p.x - pointer.x
-        const dy = p.y - pointer.y
-        const d2 = dx * dx + dy * dy
-        if (d2 > 1 && d2 < hoverRadius * hoverRadius) {
-          const dist = Math.sqrt(d2)
-          const push = (1 - dist / hoverRadius) * 4.2
-          p.vx += (dx / dist) * push
-          p.vy += (dy / dist) * push
+      if (!exploded) {
+        const gx = p.tx + Math.cos(tick + p.phase) * 1.4
+        const gy = p.ty + Math.sin(tick * 1.15 + p.phase) * 1.4
+        p.vx += (gx - p.x) * 0.085
+        p.vy += (gy - p.y) * 0.085
+        if (pointer.x > -1000) {
+          const dx = p.x - pointer.x
+          const dy = p.y - pointer.y
+          const d2 = dx * dx + dy * dy
+          if (d2 > 1 && d2 < hoverRadius * hoverRadius) {
+            const dist = Math.sqrt(d2)
+            const push = (1 - dist / hoverRadius) * 4.2
+            p.vx += (dx / dist) * push
+            p.vy += (dy / dist) * push
+          }
         }
+        p.vx *= 0.84
+        p.vy *= 0.84
+      } else {
+        p.vy += 0.28
+        p.vx *= 0.985
+        p.alpha *= 0.955
       }
-
-      p.vx *= 0.84
-      p.vy *= 0.84
       p.x += p.vx
       p.y += p.vy
-
+      if (p.alpha < 0.02) continue
+      ctx.globalAlpha = p.alpha
       ctx.fillStyle = p.color
       ctx.beginPath()
-      ctx.arc(p.x, p.y, p.size * (1 + easeScatter * 0.8), 0, Math.PI * 2)
+      ctx.arc(p.x, p.y, p.size * (exploded ? 1.2 : 1), 0, Math.PI * 2)
       ctx.fill()
     }
 
     for (let i = bursts.length - 1; i >= 0; i -= 1) {
       const b = bursts[i]
-      b.r += 5.5
-      b.alpha *= 0.91
+      b.r += b.speed
+      b.alpha *= 0.9
       if (b.alpha < 0.02) { bursts.splice(i, 1); continue }
-      ctx.globalAlpha = b.alpha * fade
-      ctx.strokeStyle = '#00E5FF'
-      ctx.lineWidth = 1.4
+      ctx.globalAlpha = b.alpha
+      ctx.strokeStyle = b.color
+      ctx.lineWidth = 1.8
       ctx.beginPath()
       ctx.arc(b.x, b.y, b.r, 0, Math.PI * 2)
       ctx.stroke()
@@ -827,7 +832,7 @@ export async function initLandingMotion() {
   gsap.ticker.add((time) => lenis.raf(time * 1000))
   gsap.ticker.lagSmoothing(0)
 
-  wireLogoParticleIntro(gsap, ScrollTrigger, lenis)
+  wireLogoParticleIntro(gsap, ScrollTrigger)
 
   // Editorial split-character mask reveal on hero word (keeps aria-label intact).
   const heroWord = document.querySelector('.hero-word')
