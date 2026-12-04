@@ -1,4 +1,4 @@
-import { ApiFailure, api, esc, ensureIdentity, formatBytes, formatChangelog, listApps, renderChangelogHtml, renderChrome, signOut } from './shared.js?v=6'
+import { ApiFailure, api, esc, ensureIdentity, formatBytes, formatChangelog, listApps, renderChangelogHtml, renderChrome, signOut } from './shared.js?v=9'
 import { sha256File } from './sha256.js'
 
 const MAX_UPLOAD_BYTES = 80 * 1024 * 1024

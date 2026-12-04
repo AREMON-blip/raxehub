@@ -244,15 +244,6 @@ export function wireCards() {
     sel.addEventListener('change', () => pulseSelect(sel))
   })
   if (!finePointer() || isReduced()) return
-  document.querySelectorAll('[data-magnetic]').forEach((node) => {
-    node.addEventListener('pointermove', (event) => {
-      const rect = node.getBoundingClientRect()
-      const x = Math.max(-8, Math.min(8, (event.clientX - rect.left - rect.width / 2) * 0.2))
-      const y = Math.max(-8, Math.min(8, (event.clientY - rect.top - rect.height / 2) * 0.2))
-      node.style.transform = `translate(${x}px, ${y}px)`
-    })
-    node.addEventListener('pointerleave', () => { node.style.transform = '' })
-  })
   document.querySelectorAll('.card').forEach((card) => {
     card.addEventListener('pointermove', (event) => {
       const rect = card.getBoundingClientRect()
@@ -594,120 +585,165 @@ function wireAmbientStage(stage, gsap, ScrollTrigger, lenis, sparkCount = 10) {
   }
 }
 
-function wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed) {
+function wireFluidCursor(gsap) {
+  if (!finePointer() || isReduced() || document.querySelector('.fluid-cursor')) return
+  const dot = document.createElement('div')
+  dot.className = 'fluid-cursor-dot'
+  dot.setAttribute('aria-hidden', 'true')
+  const ring = document.createElement('div')
+  ring.className = 'fluid-cursor'
+  ring.setAttribute('aria-hidden', 'true')
+  document.body.append(dot, ring)
+
+  const xDot = gsap.quickTo(dot, 'x', { duration: 0.08, ease: 'power3.out' })
+  const yDot = gsap.quickTo(dot, 'y', { duration: 0.08, ease: 'power3.out' })
+  const xRing = gsap.quickTo(ring, 'x', { duration: 0.24, ease: 'power3.out' })
+  const yRing = gsap.quickTo(ring, 'y', { duration: 0.24, ease: 'power3.out' })
+
+  let shown = false
+  window.addEventListener('pointermove', (e) => {
+    xDot(e.clientX); yDot(e.clientY)
+    xRing(e.clientX); yRing(e.clientY)
+    if (!shown) {
+      shown = true
+      dot.style.opacity = '1'
+      ring.style.opacity = '1'
+    }
+    const target = e.target instanceof Element ? e.target : null
+    const webCard = target?.closest('.web-card, a[target="_blank"]')
+    const tileCard = target?.closest('.tile, [data-detail-link]')
+    const interactive = target?.closest('.btn, .nav-link, .kinetic-role, summary, select')
+    if (webCard) {
+      ring.textContent = 'LIVE ↗'
+      ring.classList.add('is-label')
+      ring.classList.remove('is-hover')
+      dot.style.opacity = '0'
+    } else if (tileCard) {
+      ring.textContent = 'DETAIL'
+      ring.classList.add('is-label')
+      ring.classList.remove('is-hover')
+      dot.style.opacity = '0'
+    } else if (interactive) {
+      ring.textContent = ''
+      ring.classList.remove('is-label')
+      ring.classList.add('is-hover')
+      dot.style.opacity = '1'
+    } else {
+      ring.textContent = ''
+      ring.classList.remove('is-label', 'is-hover')
+      dot.style.opacity = '1'
+    }
+  }, { passive: true })
+  document.addEventListener('pointerleave', () => {
+    shown = false
+    dot.style.opacity = '0'
+    ring.style.opacity = '0'
+  })
+}
+
+function wireElasticMagnetic(gsap) {
+  if (!finePointer() || isReduced()) return
+  document.querySelectorAll('[data-magnetic], .btn-primary, .tile .btn-secondary, .web-card .btn').forEach((node) => {
+    if (node.dataset.elasticWired || node.disabled) return
+    node.dataset.elasticWired = '1'
+    node.addEventListener('pointermove', (e) => {
+      const rect = node.getBoundingClientRect()
+      const dx = Math.max(-14, Math.min(14, (e.clientX - rect.left - rect.width / 2) * 0.28))
+      const dy = Math.max(-10, Math.min(10, (e.clientY - rect.top - rect.height / 2) * 0.28))
+      gsap.to(node, { x: dx, y: dy, duration: 0.22, ease: 'power2.out', overwrite: 'auto' })
+    })
+    node.addEventListener('pointerleave', () => {
+      gsap.to(node, { x: 0, y: 0, duration: 0.65, ease: 'elastic.out(1, 0.35)', overwrite: 'auto', clearProps: 'transform' })
+    })
+  })
+}
+
+function wireLogoPreloader(gsap, ScrollTrigger, svgMarkup, onIntroDismissed) {
   const stage = document.getElementById('logo-stage')
   const svgHost = document.getElementById('intro-svg-host')
+  const pctEl = document.getElementById('loader-pct')
+  const barEl = document.getElementById('loader-bar')
   if (!stage || !svgHost) {
     onIntroDismissed?.()
     return
   }
-  if (isReduced() || !svgMarkup) {
+
+  const runPageEntrance = () => {
+    const drop = gsap.timeline({ defaults: { ease: 'back.out(1.45)' } })
+    drop
+      .from('.nav-word, .nav-link', {
+        y: -40, opacity: 0, duration: 0.48, stagger: 0.07, clearProps: 'transform,opacity',
+      })
+      .from('.hero-mark-host', {
+        y: -32, scale: 0.9, opacity: 0, duration: 0.48, clearProps: 'transform,opacity',
+      }, '-=0.28')
+      .from('.hero-type .eyebrow-row, .hero-word, .hero-tagline, .hero-type .btn-row', {
+        y: -24, opacity: 0, duration: 0.44, stagger: 0.08, clearProps: 'transform,opacity',
+      }, '-=0.3')
+  }
+
+  let alreadySeen = false
+  try { alreadySeen = sessionStorage.getItem('raxehub_preloader_seen') === '1' } catch {}
+  if (isReduced() || !svgMarkup || alreadySeen) {
     document.body.classList.add('intro-done')
     stage.classList.add('is-gone')
+    if (!isReduced()) runPageEntrance()
     onIntroDismissed?.()
     return
   }
 
-  // Inject crisp vector mark with unique gradient IDs so display:none never breaks Hero's SVG gradients,
-  // and strip dark square <rect> backdrops so R floats cleanly on var(--bg).
+  // Unique gradient IDs so display:none never breaks Hero's SVG gradients.
   svgHost.innerHTML = svgMarkup
     .replace(/\bid="([^"]+)"/g, 'id="intro-$1"')
     .replace(/url\(#([^)]+)\)/g, 'url(#intro-$1)')
   svgHost.querySelectorAll('rect').forEach((r) => r.remove())
 
-  const svg = svgHost.querySelector('svg')
   const stem = svgHost.querySelector('#intro-stem')
   const bowl = svgHost.querySelector('#intro-bowl')
   const leg = svgHost.querySelector('#intro-leg')
   const rings = [...svgHost.querySelectorAll('circle')]
   const orbit = stage.querySelector('.intro-orbit')
-  const ringA = stage.querySelector('.ring-a')
-  const ringB = stage.querySelector('.ring-b')
+  const counter = { val: 0 }
 
-  // Kinetic split-assemble entrance: 3 geometric pieces lock together + ring draws itself.
-  const assemble = gsap.timeline({ defaults: { ease: 'expo.out' } })
   if (rings.length) {
     rings.forEach((c) => {
       const len = 2 * Math.PI * Number(c.getAttribute('r') || 212)
       gsap.set(c, { strokeDasharray: len, strokeDashoffset: len, opacity: 0.9 })
     })
-    assemble.to(rings, { strokeDashoffset: 0, duration: 1.0, stagger: 0.12, ease: 'power3.inOut' }, 0)
-  }
-  if (stem) assemble.from(stem, { x: -72, y: 42, opacity: 0, duration: 0.72 }, 0.08)
-  if (bowl) assemble.from(bowl, { x: 72, y: -42, opacity: 0, duration: 0.72 }, 0.16)
-  if (leg) assemble.from(leg, { x: 54, y: 64, opacity: 0, duration: 0.72 }, 0.24)
-  if (orbit) assemble.from(orbit, { scale: 0.75, opacity: 0, duration: 0.8 }, 0.2)
-
-  // Gentle 3D hover float + interactive cursor tilt.
-  const floatTween = svg
-    ? gsap.to(svg, { y: -8, duration: 2.6, repeat: -1, yoyo: true, ease: 'sine.inOut' })
-    : null
-
-  let exploded = false
-  if (finePointer()) {
-    const rxTo = gsap.quickTo(svgHost, 'rotationX', { duration: 0.35, ease: 'power3.out' })
-    const ryTo = gsap.quickTo(svgHost, 'rotationY', { duration: 0.35, ease: 'power3.out' })
-    stage.addEventListener('pointermove', (e) => {
-      if (exploded) return
-      const rect = stage.getBoundingClientRect()
-      const nx = (e.clientX - rect.left) / rect.width - 0.5
-      const ny = (e.clientY - rect.top) / rect.height - 0.5
-      ryTo(nx * 26)
-      rxTo(-ny * 26)
-    })
-    stage.addEventListener('pointerleave', () => {
-      if (exploded) return
-      rxTo(0); ryTo(0)
-    })
   }
 
-  const triggerExplode = () => {
-    if (exploded) return
-    exploded = true
-    floatTween?.kill()
-    stage.classList.add('is-exploding')
-
-    // Kinetic shatter + 3D zoom-through + dual neon shockwave rings.
-    const out = gsap.timeline({ defaults: { ease: 'power3.in' } })
-    if (stem) out.to(stem, { x: -160, y: 90, rotation: -24, opacity: 0, duration: 0.42 }, 0)
-    if (bowl) out.to(bowl, { x: 160, y: -90, rotation: 22, opacity: 0, duration: 0.42 }, 0)
-    if (leg) out.to(leg, { x: 140, y: 150, rotation: 34, opacity: 0, duration: 0.42 }, 0)
-    if (rings.length) out.to(rings, { scale: 1.75, transformOrigin: '50% 50%', opacity: 0, duration: 0.45, ease: 'power2.out' }, 0)
-    if (orbit) out.to(orbit, { scale: 1.9, opacity: 0, duration: 0.45, ease: 'power2.out' }, 0)
-    if (ringA) out.fromTo(ringA, { scale: 0.85, opacity: 0.9 }, { scale: 2.8, opacity: 0, duration: 0.55, ease: 'power2.out' }, 0)
-    if (ringB) out.fromTo(ringB, { scale: 0.7, opacity: 0.8 }, { scale: 2.2, opacity: 0, duration: 0.55, ease: 'power2.out' }, 0.06)
-
-    window.setTimeout(() => {
-      stage.classList.add('is-leaving')
-      document.body.classList.add('intro-done')
-      const drop = gsap.timeline({ defaults: { ease: 'back.out(1.45)' } })
-      drop
-        .from('.nav-word, .nav-link', {
-          y: -44, opacity: 0, duration: 0.5, stagger: 0.08, clearProps: 'transform,opacity',
-        })
-        .from('.hero-mark-host', {
-          y: -36, scale: 0.88, opacity: 0, duration: 0.5, clearProps: 'transform,opacity',
-        }, '-=0.28')
-        .from('.hero-type .eyebrow-row, .hero-word, .hero-tagline, .hero-type .btn-row', {
-          y: -26, opacity: 0, duration: 0.46, stagger: 0.09, clearProps: 'transform,opacity',
-        }, '-=0.32')
-      onIntroDismissed?.()
-      ScrollTrigger.refresh()
-    }, 280)
-
-    window.setTimeout(() => {
+  const tl = gsap.timeline({
+    onComplete: () => {
+      try { sessionStorage.setItem('raxehub_preloader_seen', '1') } catch {}
       stage.classList.add('is-gone')
       svgHost.innerHTML = ''
-    }, 760)
-  }
-
-  stage.addEventListener('pointerdown', triggerExplode)
-  stage.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' || e.key === ' ') {
-      e.preventDefault()
-      triggerExplode()
-    }
+      ScrollTrigger.refresh()
+    },
   })
+
+  if (rings.length) tl.to(rings, { strokeDashoffset: 0, duration: 0.78, stagger: 0.08, ease: 'power3.inOut' }, 0)
+  if (stem) tl.from(stem, { x: -56, y: 34, opacity: 0, duration: 0.56, ease: 'expo.out' }, 0.04)
+  if (bowl) tl.from(bowl, { x: 56, y: -34, opacity: 0, duration: 0.56, ease: 'expo.out' }, 0.1)
+  if (leg) tl.from(leg, { x: 44, y: 50, opacity: 0, duration: 0.56, ease: 'expo.out' }, 0.16)
+  if (orbit) tl.from(orbit, { scale: 0.78, opacity: 0, duration: 0.6, ease: 'expo.out' }, 0.12)
+
+  tl.to(counter, {
+    val: 100, duration: 1.05, ease: 'power3.inOut',
+    onUpdate: () => {
+      const v = Math.round(counter.val)
+      if (pctEl) pctEl.textContent = `${String(v).padStart(2, '0')}%`
+    },
+  }, 0)
+  if (barEl) tl.to(barEl, { scaleX: 1, duration: 1.05, ease: 'power3.inOut' }, 0)
+
+  // Lift curtain cleanly up (Awwwards expo.inOut) and immediately drop in Navbar + Hero!
+  tl.to('.intro-hud', { y: -24, opacity: 0, duration: 0.28, ease: 'power2.in' }, '+=0.08')
+    .add(() => {
+      document.body.classList.add('intro-done')
+      onIntroDismissed?.()
+    })
+    .to(stage, { yPercent: -100, duration: 0.72, ease: 'expo.inOut' }, '-=0.04')
+    .add(() => runPageEntrance(), '-=0.42')
 }
 
 function setupHomeScrollDrops(gsap, ScrollTrigger) {
@@ -735,6 +771,25 @@ function setupHomeScrollDrops(gsap, ScrollTrigger) {
         clearProps: 'transform,opacity',
         scrollTrigger: { trigger: about, start: 'top 84%', once: true },
       })
+      // Scroll-linked word-by-word illumination (Apple / Awwwards scrub effect).
+      const paras = [...about.querySelectorAll('p')]
+      const words = []
+      paras.forEach((p) => {
+        if (p.dataset.wordsSplit) return
+        const text = p.textContent || ''
+        p.setAttribute('aria-label', text)
+        p.dataset.wordsSplit = '1'
+        p.innerHTML = text.split(/(\s+)/).map((tok) => (
+          /\s+/.test(tok) ? tok : `<span class="word-lit" aria-hidden="true">${esc(tok)}</span>`
+        )).join('')
+        words.push(...p.querySelectorAll('.word-lit'))
+      })
+      if (words.length) {
+        gsap.fromTo(words, { opacity: 0.24 }, {
+          opacity: 1, stagger: 0.08, ease: 'none',
+          scrollTrigger: { trigger: about, start: 'top 82%', end: 'bottom 52%', scrub: 0.5 },
+        })
+      }
     }
 
     const rilisSection = document.querySelector('section[aria-labelledby="rilis-title"]')
@@ -848,7 +903,9 @@ export async function initLandingMotion() {
   gsap.ticker.lagSmoothing(0)
 
   const onIntroDismissed = setupHomeScrollDrops(gsap, ScrollTrigger)
-  wireLogoVectorIntro(gsap, ScrollTrigger, svgMarkup, onIntroDismissed)
+  wireLogoPreloader(gsap, ScrollTrigger, svgMarkup, onIntroDismissed)
+  wireFluidCursor(gsap)
+  wireElasticMagnetic(gsap)
 
   // Editorial split-character mask reveal on hero word (keeps aria-label intact).
   const heroWord = document.querySelector('.hero-word')
@@ -914,6 +971,9 @@ export async function initDetailMotion() {
   gsap.ticker.add((time) => lenis.raf(time * 1000))
   gsap.ticker.lagSmoothing(0)
 
+  wireFluidCursor(gsap)
+  wireElasticMagnetic(gsap)
+
   const head = document.querySelector('.detail-head')
   if (head) {
     const tl = gsap.timeline({ defaults: { ease: 'power3.out' } })
@@ -962,6 +1022,8 @@ export async function initCatalogMotion() {
   gsap.ticker.lagSmoothing(0)
 
   wireAmbientStage(document.querySelector('.page-hero'), gsap, ScrollTrigger, lenis, 8)
+  wireFluidCursor(gsap)
+  wireElasticMagnetic(gsap)
 
   const title = document.querySelector('main h1.h1')
   const intro = gsap.timeline({ defaults: { ease: 'power4.out' } })
